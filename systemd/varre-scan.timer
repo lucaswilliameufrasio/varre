@@ -1,0 +1,11 @@
+[Unit]
+Description=Roda o varre snapshot a cada 15 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=30s
+Unit=varre-scan.service
+
+[Install]
+WantedBy=timers.target

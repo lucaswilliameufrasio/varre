@@ -1,0 +1,97 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import { createTestApp } from "tui"
+
+import { createVarre } from "../src/app.ts"
+import type { RepoData, RepoEntry } from "../src/model.ts"
+
+const NOW = new Date(2026, 11, 6, 12, 0, 0).getTime()
+const DAY = 24 * 60 * 60 * 1000
+
+function repo(overrides: Partial<RepoEntry> = {}): RepoEntry {
+  return {
+    path: "/home/u/projects/app",
+    name: "app",
+    branch: "main",
+    detached: false,
+    ahead: 0,
+    behind: 0,
+    staged: 0,
+    modified: 0,
+    untracked: 0,
+    conflicts: 0,
+    lastCommitAt: NOW - DAY,
+    lastSubject: "feat: algo",
+    worktree: false,
+    ...overrides,
+  }
+}
+
+function data(): RepoData {
+  return {
+    generatedAt: NOW,
+    roots: ["/home/u/projects"],
+    repos: [
+      repo({ path: "/home/u/projects/api", name: "api", modified: 13, lastCommitAt: NOW - 2 * DAY }),
+      repo({ path: "/home/u/projects/velho", name: "velho", lastCommitAt: NOW - 200 * DAY }),
+      repo({ path: "/home/u/projects/novo", name: "novo", branch: "dev", lastCommitAt: NOW - 3600_000 }),
+    ],
+  }
+}
+
+function appWith() {
+  return createTestApp({
+    ...createVarre({
+      initial: data(),
+      load: async () => data(),
+      now: () => NOW,
+      refreshMs: 60_000,
+      onQuit: () => {},
+    }),
+    columns: 110,
+    rows: 20,
+  })
+}
+
+test("lista os repos com sujeira e idade", () => {
+  const app = appWith()
+  app.settle()
+  const screen = app.screen().join("\n")
+  assert.match(screen, /varre · higiene dos repos/)
+  assert.match(screen, /3 repos · 1 sujos · 1 parados/)
+  assert.match(screen, /api/)
+  assert.match(screen, /7m/)
+})
+
+test("enter abre os detalhes", () => {
+  const app = appWith()
+  app.settle()
+  app.press("enter")
+  app.settle()
+  const screen = app.screen().join("\n")
+  assert.match(screen, /caminho/)
+  assert.match(screen, /feat: algo/)
+  assert.match(screen, /worktree|main/)
+})
+
+test("o filtro reduz a lista", () => {
+  const app = appWith()
+  app.settle()
+  app.press("/")
+  app.settle()
+  app.type("novo")
+  app.settle()
+  const screen = app.screen().join("\n")
+  assert.match(screen, /novo/)
+  assert.doesNotMatch(screen, /api/)
+})
+
+test("ctrl+d alterna a ordenação", () => {
+  const app = appWith()
+  app.settle()
+  assert.match(app.screen().join("\n"), /parados primeiro/)
+  app.press("ctrl+d")
+  app.settle()
+  assert.match(app.screen().join("\n"), /sujos primeiro/)
+})

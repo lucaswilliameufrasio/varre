@@ -1,0 +1,24 @@
+{
+  "name": "varre",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Higiene dos repositorios: sujeira, branches paradas e worktrees",
+  "bin": {
+    "varre": "./bin/varre"
+  },
+  "scripts": {
+    "dev": "node src/main.ts",
+    "build": "scriptc build src/main.ts -o varre-bin",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/model.test.ts test/app.test.ts"
+  },
+  "dependencies": {
+    "tui": "^0.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "scriptc": "^0.5.1",
+    "typescript": "^7.0.2"
+  }
+}
