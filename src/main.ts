@@ -7,8 +7,24 @@ import { serveMcp } from "./mcp.ts"
 import { defaultRoots, scan } from "./scan.ts"
 import { varreTools } from "./tools.ts"
 
+const VERSION = "0.1.0"
+
+const HELP = `varre — higiene dos repositórios
+
+uso:
+  varre                 abre a TUI
+  varre snapshot        varre ~/projects e ~/git-worktrees e grava o cache
+  varre mcp             servidor MCP (stdio, somente leitura)
+  varre --version       mostra a versão
+  varre --help          mostra esta ajuda`
+
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(HELP)
+  process.exit(0)
+}
+
 if (process.argv.includes("--version") || process.argv.includes("-v")) {
-  console.log("varre 0.1.0")
+  console.log(`varre ${VERSION}`)
   process.exit(0)
 }
 
