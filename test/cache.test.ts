@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -110,4 +110,33 @@ test("writeCache grava de forma atômica e não deixa temporário", (t) => {
   const cached = readCache(path)
   assert.equal(cached?.repos.length, 1)
   assert.equal(cached?.repos[0]?.name, "a-0")
+})
+
+test("readCache descarta snapshot malformado em vez de quebrar os consumidores", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-cache-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, "snapshot.json")
+  const valid = repo("a", 0)
+
+  const malformed: unknown[] = [
+    { generatedAt: NOW, roots: ["/roots/a"], repos: [{}] },
+    { generatedAt: "agora", roots: ["/roots/a"], repos: [] },
+    { generatedAt: NOW, roots: "a", repos: [] },
+    { generatedAt: NOW, roots: ["/roots/a"], repos: [{ ...valid, lastCommitAt: "ontem" }] },
+    { generatedAt: NOW, roots: ["/roots/a"], repos: [{ ...valid, branch: 1 }] },
+    { generatedAt: NOW, roots: ["/roots/a"], repos: [{ ...valid, modified: "2" }] },
+    { generatedAt: NOW, roots: ["/roots/a"], repos: [{ ...valid, statusKnown: undefined }] },
+    { generatedAt: NOW, roots: ["/roots/a"], repos: [], errors: [1] },
+  ]
+
+  for (const value of malformed) {
+    writeFileSync(path, JSON.stringify(value))
+    assert.equal(readCache(path), null, `aceitou ${JSON.stringify(value)}`)
+  }
+
+  const ok = { generatedAt: NOW, roots: ["/roots/a"], repos: [valid], errors: ["find /x: ausente"] }
+  writeFileSync(path, JSON.stringify(ok))
+  const cached = readCache(path)
+  assert.equal(cached?.repos.length, 1)
+  assert.deepEqual(cached?.errors, ["find /x: ausente"])
 })

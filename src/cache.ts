@@ -2,17 +2,59 @@ import { randomBytes } from "node:crypto"
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import type { RepoData } from "./model.ts"
+import type { RepoData, RepoEntry } from "./model.ts"
 
 export function defaultCachePath(): string {
   const base = process.env.XDG_STATE_HOME ?? join(process.env.HOME ?? "", ".local", "state")
   return process.env.VARRE_CACHE ?? join(base, "varre", "snapshot.json")
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+}
+
+function isRepoEntry(value: unknown): value is RepoEntry {
+  if (!isRecord(value)) return false
+  return (
+    typeof value["path"] === "string" &&
+    typeof value["name"] === "string" &&
+    (value["branch"] === null || typeof value["branch"] === "string") &&
+    typeof value["detached"] === "boolean" &&
+    isCount(value["ahead"]) &&
+    isCount(value["behind"]) &&
+    isCount(value["staged"]) &&
+    isCount(value["modified"]) &&
+    isCount(value["untracked"]) &&
+    isCount(value["conflicts"]) &&
+    (value["lastCommitAt"] === null ||
+      (typeof value["lastCommitAt"] === "number" && Number.isFinite(value["lastCommitAt"]))) &&
+    typeof value["lastSubject"] === "string" &&
+    typeof value["worktree"] === "boolean" &&
+    typeof value["statusKnown"] === "boolean"
+  )
+}
+
+function isSnapshot(value: unknown): value is RepoData {
+  if (!isRecord(value)) return false
+  if (typeof value["generatedAt"] !== "number" || !Number.isFinite(value["generatedAt"])) return false
+  if (!isStringArray(value["roots"])) return false
+  if (!Array.isArray(value["repos"]) || !value["repos"].every(isRepoEntry)) return false
+  if (value["errors"] !== undefined && !isStringArray(value["errors"])) return false
+  return true
+}
+
 export function readCache(path: string): RepoData | null {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as RepoData
-    if (!Array.isArray(parsed.repos)) return null
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"))
+    if (!isSnapshot(parsed)) return null
     return parsed
   } catch {
     return null
