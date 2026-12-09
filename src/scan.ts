@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process"
 import { join } from "node:path"
 
-import type { RepoEntry } from "./model.ts"
+import type { RepoData, RepoEntry } from "./model.ts"
 
 const SCRIPT = `
 cd -- "$1" 2>/dev/null || exit 3
@@ -122,10 +122,15 @@ export function parseRepo(path: string, output: string): RepoEntry | null {
   }
 }
 
-function findRepos(roots: readonly string[]): Promise<string[]> {
+interface RootSearch {
+  paths: string[]
+  error: string | null
+}
+
+function findInRoot(root: string): Promise<RootSearch> {
   return new Promise((resolve) => {
     const args = [
-      ...roots,
+      root,
       "-maxdepth",
       "4",
       "(",
@@ -142,20 +147,41 @@ function findRepos(roots: readonly string[]): Promise<string[]> {
       "-prune",
       "-print",
     ]
-    execFile("find", args, { maxBuffer: 32 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => {
-      if (error) {
-        resolve([])
-        return
-      }
+    execFile("find", args, { maxBuffer: 32 * 1024 * 1024, timeout: 20_000 }, (error, stdout, stderr) => {
       const found = new Set<string>()
       for (const line of stdout.split("\n")) {
         const value = line.trim()
         if (value === "" || !value.endsWith("/.git")) continue
         found.add(value.slice(0, value.length - 5))
       }
-      resolve([...found].sort())
+      if (error === null) {
+        resolve({ paths: [...found], error: null })
+        return
+      }
+      const detail = stderr.trim().split("\n")[0] ?? ""
+      resolve({
+        paths: [...found],
+        error: `find ${root}: ${detail !== "" ? detail : error.message}`,
+      })
     })
   })
+}
+
+/**
+ * Procura os `.git` de cada raiz em separado: uma raiz ausente ou sem permissão
+ * só invalida ela mesma, e os resultados já encontrados são preservados.
+ */
+export async function findRepos(
+  roots: readonly string[],
+): Promise<{ paths: string[]; errors: string[] }> {
+  const searches = await Promise.all(roots.map(findInRoot))
+  const found = new Set<string>()
+  const errors: string[] = []
+  for (const search of searches) {
+    if (search.error !== null) errors.push(search.error)
+    for (const path of search.paths) found.add(path)
+  }
+  return { paths: [...found].sort(), errors }
 }
 
 async function mapLimit<T>(items: readonly T[], limit: number, run: (item: T) => Promise<void>): Promise<void> {
@@ -175,12 +201,12 @@ async function mapLimit<T>(items: readonly T[], limit: number, run: (item: T) =>
   await Promise.all(workers)
 }
 
-export async function scan(roots: readonly string[], now: number): Promise<{ repos: RepoEntry[]; generatedAt: number; roots: string[] }> {
-  const paths = await findRepos(roots)
+export async function scan(roots: readonly string[], now: number): Promise<RepoData> {
+  const { paths, errors } = await findRepos(roots)
   const repos: RepoEntry[] = []
   await mapLimit(paths, 16, async (path) => {
     const repo = await readRepo(path)
     if (repo !== null) repos.push(repo)
   })
-  return { repos, generatedAt: now, roots: [...roots] }
+  return { repos, generatedAt: now, roots: [...roots], errors }
 }

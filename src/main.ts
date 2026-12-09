@@ -36,8 +36,16 @@ if (command === "snapshot") {
   const now = Date.now()
   scan(roots, now).then(
     (data) => {
+      const errors = data.errors ?? []
+      for (const error of errors) console.error(`varre: ${error}`)
+      if (errors.length > 0 && data.repos.length === 0) {
+        console.error("varre snapshot: nenhum repositório encontrado; cache preservado")
+        process.exitCode = 1
+        return
+      }
       writeCache(cachePath, data)
       console.log(`varre: ${data.repos.length} repos em ${cachePath}`)
+      if (errors.length > 0) process.exitCode = 1
     },
     (error: unknown) => {
       console.error(`varre snapshot: ${(error as Error).message}`)

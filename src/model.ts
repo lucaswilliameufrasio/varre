@@ -20,6 +20,8 @@ export interface RepoData {
   generatedAt: number
   roots: string[]
   repos: RepoEntry[]
+  /** Falhas de descoberta (raiz ausente ou inacessível); ausente em caches antigos. */
+  errors?: string[]
 }
 
 export const STALE_DAYS = 90

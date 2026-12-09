@@ -83,6 +83,7 @@ export function varreTools(): McpTool[] {
         return {
           generatedAt: new Date(data.generatedAt).toISOString(),
           roots: data.roots,
+          errors: data.errors ?? [],
           counts: summarize(data.repos, now),
           count: sorted.length,
           repos: sorted.slice(0, limit).map((repo) => repoView(repo, now)),

@@ -296,6 +296,8 @@ export function createVarre(options: VarreOptions): AppOptions {
         text(frame, 1, 1, loadError, frame.theme.destructive, frame.rect)
       } else if (data === null) {
         text(frame, 1, 1, "Primeira varredura em andamento.", frame.theme.muted)
+      } else if ((data.errors?.length ?? 0) > 0) {
+        text(frame, 1, 1, `descoberta incompleta: ${data.errors?.[0] ?? ""}`, frame.theme.destructive, frame.rect)
       } else if (query !== "") {
         text(frame, 1, 1, `filtro: ${query}`, frame.theme.primary)
       }
