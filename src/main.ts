@@ -2,7 +2,7 @@
 import { runApp } from "tui"
 
 import { createVarre } from "./app.ts"
-import { defaultCachePath, readCache, writeCache } from "./cache.ts"
+import { defaultCachePath, readCache, saveScan } from "./cache.ts"
 import { serveMcp } from "./mcp.ts"
 import { defaultRoots, scan } from "./scan.ts"
 import { varreTools } from "./tools.ts"
@@ -34,10 +34,24 @@ const roots = defaultRoots()
 
 if (command === "snapshot") {
   const now = Date.now()
+  const previous = readCache(cachePath)
   scan(roots, now).then(
     (data) => {
-      writeCache(cachePath, data)
+      const errors = data.errors ?? []
+      for (const error of errors) console.error(`varre: ${error}`)
+      const saved = saveScan(cachePath, data, previous)
+      if (!saved.written) {
+        if (saved.preserved === null) {
+          console.error("varre snapshot: nenhum repositório encontrado; cache não gravado")
+        } else {
+          const age = new Date(saved.preserved.generatedAt).toISOString()
+          console.error(`varre snapshot: varredura incompleta; cache de ${age} preservado`)
+        }
+        process.exitCode = 1
+        return
+      }
       console.log(`varre: ${data.repos.length} repos em ${cachePath}`)
+      if (errors.length > 0) process.exitCode = 1
     },
     (error: unknown) => {
       console.error(`varre snapshot: ${(error as Error).message}`)
@@ -51,9 +65,9 @@ if (command === "snapshot") {
     createVarre({
       initial: readCache(cachePath),
       load: async () => {
+        const previous = readCache(cachePath)
         const data = await scan(roots, Date.now())
-        writeCache(cachePath, data)
-        return data
+        return saveScan(cachePath, data, previous).data
       },
       refreshMs: 60_000,
     }),

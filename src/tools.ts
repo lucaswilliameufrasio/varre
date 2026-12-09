@@ -1,5 +1,5 @@
 /** Tools de leitura do varre: higiene dos repositorios. */
-import { defaultCachePath, readCache, writeCache } from "./cache.ts"
+import { defaultCachePath, readCache, sameRoots, saveScan } from "./cache.ts"
 import type { McpTool } from "./mcp.ts"
 import {
   abLabel,
@@ -19,12 +19,12 @@ const TTL = 300_000
 
 async function fresh(): Promise<RepoData> {
   const path = defaultCachePath()
+  const roots = defaultRoots()
   const cached = readCache(path)
   const now = Date.now()
-  if (cached !== null && now - cached.generatedAt <= TTL) return cached
-  const data = await scan(defaultRoots(), now)
-  writeCache(path, data)
-  return data
+  if (cached !== null && now - cached.generatedAt <= TTL && sameRoots(cached.roots, roots)) return cached
+  const data = await scan(roots, now)
+  return saveScan(path, data, cached).data
 }
 
 function repoView(repo: RepoEntry, now: number): Record<string, unknown> {
@@ -32,9 +32,10 @@ function repoView(repo: RepoEntry, now: number): Record<string, unknown> {
     path: repo.path,
     name: repo.name,
     branch: branchLabel(repo),
-    ahead: repo.ahead,
-    behind: repo.behind,
-    dirty: dirtyCount(repo),
+    ahead: repo.statusKnown ? repo.ahead : null,
+    behind: repo.statusKnown ? repo.behind : null,
+    dirty: repo.statusKnown ? dirtyCount(repo) : null,
+    statusKnown: repo.statusKnown,
     staged: repo.staged,
     modified: repo.modified,
     untracked: repo.untracked,
@@ -76,13 +77,15 @@ export function varreTools(): McpTool[] {
 
         const filtered = data.repos
           .filter((repo) => repoMatches(repo, query))
-          .filter((repo) => !onlyDirty || dirtyCount(repo) > 0)
+          // Status desconhecido não é limpo: fica no filtro de sujeira.
+          .filter((repo) => !onlyDirty || !repo.statusKnown || dirtyCount(repo) > 0)
           .filter((repo) => !onlyStale || isStale(repo, now))
 
         const sorted = sortRepos(filtered, sort)
         return {
           generatedAt: new Date(data.generatedAt).toISOString(),
           roots: data.roots,
+          errors: data.errors ?? [],
           counts: summarize(data.repos, now),
           count: sorted.length,
           repos: sorted.slice(0, limit).map((repo) => repoView(repo, now)),

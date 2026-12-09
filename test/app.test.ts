@@ -24,6 +24,7 @@ function repo(overrides: Partial<RepoEntry> = {}): RepoEntry {
     lastCommitAt: NOW - DAY,
     lastSubject: "feat: algo",
     worktree: false,
+    statusKnown: true,
     ...overrides,
   }
 }
@@ -94,4 +95,80 @@ test("ctrl+d alterna a ordenação", () => {
   app.press("ctrl+d")
   app.settle()
   assert.match(app.screen().join("\n"), /sujos primeiro/)
+})
+
+test("ctrl+r durante uma varredura agenda uma única nova varredura", async () => {
+  let calls = 0
+  let release: (value: RepoData) => void = () => {}
+  const first = new Promise<RepoData>((resolve) => {
+    release = resolve
+  })
+  const newer: RepoData = {
+    generatedAt: NOW,
+    roots: ["/home/u/projects"],
+    repos: [repo({ path: "/home/u/projects/novo", name: "novo" })],
+  }
+  const app = createTestApp({
+    ...createVarre({
+      initial: data(),
+      load: () => {
+        calls++
+        return calls === 1 ? first : Promise.resolve(newer)
+      },
+      now: () => NOW,
+      refreshMs: 60_000,
+      onQuit: () => {},
+    }),
+    columns: 110,
+    rows: 20,
+  })
+  app.settle()
+  app.press("ctrl+r")
+  app.settle()
+  assert.equal(calls, 1)
+  app.press("ctrl+r")
+  app.press("ctrl+r")
+  app.settle()
+  assert.equal(calls, 1, "não deve começar uma segunda varredura enquanto a primeira roda")
+  release(newer)
+  for (let round = 0; round < 4; round++) {
+    await new Promise((resolve) => setImmediate(resolve))
+    app.settle()
+  }
+  assert.equal(calls, 2, "o pedido pendente roda uma única vez, depois da primeira varredura")
+  assert.match(app.screen().join("\n"), /novo/)
+})
+
+test("repo sem git status aparece como desconhecido, não como limpo", () => {
+  const planted = {
+    generatedAt: NOW,
+    roots: ["/home/u/projects"],
+    repos: [
+      repo({
+        path: "/home/u/projects/travado",
+        name: "travado",
+        statusKnown: false,
+        lastCommitAt: NOW - DAY,
+      }),
+    ],
+  }
+  const app = createTestApp({
+    ...createVarre({
+      initial: planted,
+      load: async () => planted,
+      now: () => NOW,
+      refreshMs: 60_000,
+      onQuit: () => {},
+    }),
+    columns: 110,
+    rows: 20,
+  })
+  app.settle()
+  const screen = app.screen().join("\n")
+  assert.match(screen, /travado.*\?/)
+  assert.match(screen, /1 sem status/)
+  app.press("enter")
+  app.settle()
+  assert.match(app.screen().join("\n"), /desconhecido \(git status falhou\)/)
+  assert.match(app.screen().join("\n"), /sincronia\s+desconhecida \(git status falhou\)/)
 })

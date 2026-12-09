@@ -58,4 +58,10 @@ parados/sujos, `ctrl+r` revarre, `ctrl+c` sai.
 ## Limites
 
 - "parado" é commit mais antigo que 90 dias; não olha branches individuais.
+- Se `git status` falhar (índice corrompido, permissão), o repo aparece com
+  `?` e sujeira, branch e sincronia ficam desconhecidas; nunca é contado como
+  limpo nem como sincronizado.
+- Se uma varredura não achar nenhum repo e tiver falhas de descoberta (raiz
+  desmontada, sem permissão), o snapshot anterior é mantido; a TUI e o MCP
+  mostram o erro junto com a idade do inventário preservado.
 - Não apaga nada: é só leitura. Para limpar, use o resultado como lista.

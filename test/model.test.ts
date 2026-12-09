@@ -6,6 +6,7 @@ import {
   ageLabel,
   branchLabel,
   dirtyCount,
+  dirtyLabel,
   isStale,
   type RepoEntry,
   sortRepos,
@@ -30,6 +31,7 @@ function repo(overrides: Partial<RepoEntry> = {}): RepoEntry {
     lastCommitAt: NOW - DAY,
     lastSubject: "feat: algo",
     worktree: false,
+    statusKnown: true,
     ...overrides,
   }
 }
@@ -39,6 +41,13 @@ test("conta sujeira e detecta parado há 90 dias", () => {
   assert.equal(isStale(repo({ lastCommitAt: NOW - 100 * DAY }), NOW), true)
   assert.equal(isStale(repo({ lastCommitAt: NOW - 3 * DAY }), NOW), false)
   assert.equal(isStale(repo({ lastCommitAt: null }), NOW), true)
+})
+
+test("sujeira desconhecida não é apresentada como limpa", () => {
+  assert.equal(dirtyLabel(repo()), "—")
+  assert.equal(dirtyLabel(repo({ modified: 2 })), "2")
+  assert.equal(dirtyLabel(repo({ statusKnown: false })), "?")
+  assert.equal(dirtyLabel(repo({ statusKnown: false, modified: 4 })), "?")
 })
 
 test("idade em dias, meses e anos", () => {
@@ -53,6 +62,13 @@ test("abLabel e branchLabel", () => {
   assert.equal(abLabel(repo({ ahead: 2, behind: 1 })), "↑2 ↓1")
   assert.equal(abLabel(repo()), "—")
   assert.equal(branchLabel(repo({ detached: true })), "(detached)")
+})
+
+test("branch e sincronia desconhecidas quando o status falhou", () => {
+  const unknown = repo({ statusKnown: false, branch: null, ahead: 3, behind: 2 })
+  assert.equal(abLabel(unknown), "?")
+  assert.equal(branchLabel(unknown), "?")
+  assert.equal(branchLabel(repo({ statusKnown: false, detached: true })), "?")
 })
 
 test("ordena por parado e por sujo", () => {
@@ -72,5 +88,12 @@ test("resume o conjunto", () => {
     ],
     NOW,
   )
-  assert.deepEqual(counts, { total: 3, dirty: 1, stale: 1, behind: 1, worktrees: 1 })
+  assert.deepEqual(counts, { total: 3, dirty: 1, stale: 1, behind: 1, worktrees: 1, unknown: 0 })
+})
+
+test("resumo conta os repos sem status", () => {
+  const counts = summarize([repo({ statusKnown: false }), repo()], NOW)
+  assert.equal(counts.total, 2)
+  assert.equal(counts.unknown, 1)
+  assert.equal(counts.dirty, 0)
 })

@@ -21,18 +21,6 @@ function objectOf(value: unknown): Json | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : null
 }
 
-function send(message: Json): void {
-  process.stdout.write(`${JSON.stringify(message)}\n`)
-}
-
-function reply(id: unknown, result: unknown): void {
-  send({ jsonrpc: "2.0", id, result })
-}
-
-function fail(id: unknown, code: number, message: string): void {
-  send({ jsonrpc: "2.0", id, error: { code, message } })
-}
-
 function toolResult(value: unknown, isError: boolean): Json {
   const text = typeof value === "string" ? value : JSON.stringify(value, null, 2)
   return { content: [{ type: "text", text }], isError }
@@ -46,13 +34,40 @@ export function serveMcp(name: string, version: string, tools: readonly McpTool[
   const decoder = new TextDecoder()
   let buffer = ""
   let pending = 0
+  let writes = 0
   let ended = false
+  let exiting = false
+
+  // Cada resposta conta até o callback do write: `writableLength` pode ser
+  // positivo mesmo quando o write retornou true, e nesse caso o stream nunca
+  // emite "drain". Contar as escritas pendentes não depende desse evento.
+  function send(message: Json): void {
+    writes++
+    process.stdout.write(`${JSON.stringify(message)}\n`, () => {
+      writes--
+      maybeExit()
+    })
+  }
+
+  function reply(id: unknown, result: unknown): void {
+    send({ jsonrpc: "2.0", id, result })
+  }
+
+  function fail(id: unknown, code: number, message: string): void {
+    send({ jsonrpc: "2.0", id, error: { code, message } })
+  }
 
   function maybeExit(): void {
-    if (!ended || pending > 0) return
-    // Deixa o stdout esvaziar antes de sair: numa pipe a escrita é assíncrona.
-    setTimeout(() => process.exit(0), 10)
+    if (!ended || pending > 0 || writes > 0 || exiting) return
+    exiting = true
+    process.exit(0)
   }
+
+  process.stdout.on("error", () => {
+    // Sem stdout não há mais o que entregar; não deixa o processo preso.
+    writes = 0
+    maybeExit()
+  })
 
   function call(id: unknown, toolName: string, args: Json): void {
     const tool = tools.find((candidate) => candidate.name === toolName)

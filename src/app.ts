@@ -17,6 +17,7 @@ import {
   abLabel,
   ageLabel,
   branchLabel,
+  dirtyLabel,
   type RepoData,
   type RepoEntry,
   repoMatches,
@@ -56,6 +57,7 @@ export function createVarre(options: VarreOptions): AppOptions {
   let data: RepoData | null = options.initial ?? null
   let loadError = ""
   let loading = false
+  let refreshPending = false
   let loadedAt = data?.generatedAt ?? 0
   let fromCache = data !== null
   let mode: Mode = "list"
@@ -72,6 +74,7 @@ export function createVarre(options: VarreOptions): AppOptions {
     loading = false
     fromCache = false
     frame.redraw()
+    resumePending(frame)
   }
 
   function fail(error: unknown, frame: Frame): void {
@@ -79,6 +82,19 @@ export function createVarre(options: VarreOptions): AppOptions {
     loading = false
     loadedAt = now()
     frame.redraw()
+    resumePending(frame)
+  }
+
+  /**
+   * Um Ctrl+R durante a varredura não pode ser perdido, mas também não pode
+   * rodar em paralelo: fica um único pedido pendente, atendido no fim.
+   */
+  function resumePending(frame: Frame): void {
+    if (!refreshPending) return
+    refreshPending = false
+    loading = false
+    loadedAt = 0
+    ensureLoad(frame)
   }
 
   function ensureLoad(frame: Frame): void {
@@ -92,8 +108,11 @@ export function createVarre(options: VarreOptions): AppOptions {
   }
 
   function refresh(frame: Frame): void {
+    if (loading) {
+      refreshPending = true
+      return
+    }
     loadedAt = 0
-    loading = false
     ensureLoad(frame)
   }
 
@@ -126,8 +145,8 @@ export function createVarre(options: VarreOptions): AppOptions {
       },
       { text: sortMode === "stale" ? "parados primeiro" : "sujos primeiro", style: frame.theme.muted },
       {
-        text: `${counts.total} repos · ${counts.dirty} sujos · ${counts.stale} parados · ${counts.behind} atrás`,
-        style: counts.dirty > 0 ? frame.theme.destructive : frame.theme.muted,
+        text: `${counts.total} repos · ${counts.dirty} sujos · ${counts.stale} parados · ${counts.behind} atrás${counts.unknown > 0 ? ` · ${counts.unknown} sem status` : ""}`,
+        style: counts.dirty > 0 || counts.unknown > 0 ? frame.theme.destructive : frame.theme.muted,
       },
     ]
 
@@ -182,13 +201,12 @@ export function createVarre(options: VarreOptions): AppOptions {
     ]
 
     const rows: TableRow[] = list.map((repo) => {
-      const dirty = repo.staged + repo.modified + repo.untracked + repo.conflicts
       return {
         value: repo.path,
         cells: [
           clip(repo.worktree ? `${repo.name} (worktree)` : repo.name, Math.max(12, frame.rect.columns - 55)),
           clip(branchLabel(repo), BRANCH_WIDTH - 1),
-          dirty === 0 ? "—" : String(dirty),
+          dirtyLabel(repo),
           abLabel(repo),
           ageLabel(repo.lastCommitAt, now()),
         ],
@@ -236,10 +254,15 @@ export function createVarre(options: VarreOptions): AppOptions {
 
     field("caminho", repo.path)
     field("branch", `${branchLabel(repo)}${repo.worktree ? " · worktree" : ""}`)
-    field("sincronia", abLabel(repo))
+    field(
+      "sincronia",
+      repo.statusKnown ? abLabel(repo) : "desconhecida (git status falhou)",
+    )
     field(
       "mudanças",
-      `${repo.staged} staged · ${repo.modified} modified · ${repo.untracked} untracked · ${repo.conflicts} conflitos`,
+      repo.statusKnown
+        ? `${repo.staged} staged · ${repo.modified} modified · ${repo.untracked} untracked · ${repo.conflicts} conflitos`
+        : "desconhecido (git status falhou)",
     )
     field(
       "último",
@@ -296,6 +319,8 @@ export function createVarre(options: VarreOptions): AppOptions {
         text(frame, 1, 1, loadError, frame.theme.destructive, frame.rect)
       } else if (data === null) {
         text(frame, 1, 1, "Primeira varredura em andamento.", frame.theme.muted)
+      } else if ((data.errors?.length ?? 0) > 0) {
+        text(frame, 1, 1, `descoberta incompleta: ${data.errors?.[0] ?? ""}`, frame.theme.destructive, frame.rect)
       } else if (query !== "") {
         text(frame, 1, 1, `filtro: ${query}`, frame.theme.primary)
       }
