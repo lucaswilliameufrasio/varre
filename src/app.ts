@@ -57,6 +57,7 @@ export function createVarre(options: VarreOptions): AppOptions {
   let data: RepoData | null = options.initial ?? null
   let loadError = ""
   let loading = false
+  let refreshPending = false
   let loadedAt = data?.generatedAt ?? 0
   let fromCache = data !== null
   let mode: Mode = "list"
@@ -73,6 +74,7 @@ export function createVarre(options: VarreOptions): AppOptions {
     loading = false
     fromCache = false
     frame.redraw()
+    resumePending(frame)
   }
 
   function fail(error: unknown, frame: Frame): void {
@@ -80,6 +82,19 @@ export function createVarre(options: VarreOptions): AppOptions {
     loading = false
     loadedAt = now()
     frame.redraw()
+    resumePending(frame)
+  }
+
+  /**
+   * Um Ctrl+R durante a varredura não pode ser perdido, mas também não pode
+   * rodar em paralelo: fica um único pedido pendente, atendido no fim.
+   */
+  function resumePending(frame: Frame): void {
+    if (!refreshPending) return
+    refreshPending = false
+    loading = false
+    loadedAt = 0
+    ensureLoad(frame)
   }
 
   function ensureLoad(frame: Frame): void {
@@ -93,7 +108,10 @@ export function createVarre(options: VarreOptions): AppOptions {
   }
 
   function refresh(frame: Frame): void {
-    if (loading) return
+    if (loading) {
+      refreshPending = true
+      return
+    }
     loadedAt = 0
     ensureLoad(frame)
   }

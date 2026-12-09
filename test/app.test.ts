@@ -97,7 +97,7 @@ test("ctrl+d alterna a ordenação", () => {
   assert.match(app.screen().join("\n"), /sujos primeiro/)
 })
 
-test("ctrl+r durante uma varredura não dispara outra nem deixa resultado velho vencer", async () => {
+test("ctrl+r durante uma varredura agenda uma única nova varredura", async () => {
   let calls = 0
   let release: (value: RepoData) => void = () => {}
   const first = new Promise<RepoData>((resolve) => {
@@ -127,11 +127,15 @@ test("ctrl+r durante uma varredura não dispara outra nem deixa resultado velho 
   app.settle()
   assert.equal(calls, 1)
   app.press("ctrl+r")
+  app.press("ctrl+r")
   app.settle()
   assert.equal(calls, 1, "não deve começar uma segunda varredura enquanto a primeira roda")
   release(newer)
-  await new Promise((resolve) => setImmediate(resolve))
-  app.settle()
+  for (let round = 0; round < 4; round++) {
+    await new Promise((resolve) => setImmediate(resolve))
+    app.settle()
+  }
+  assert.equal(calls, 2, "o pedido pendente roda uma única vez, depois da primeira varredura")
   assert.match(app.screen().join("\n"), /novo/)
 })
 
