@@ -47,11 +47,23 @@ export function serveMcp(name: string, version: string, tools: readonly McpTool[
   let buffer = ""
   let pending = 0
   let ended = false
+  let exiting = false
+  let waitingDrain = false
 
   function maybeExit(): void {
-    if (!ended || pending > 0) return
-    // Deixa o stdout esvaziar antes de sair: numa pipe a escrita é assíncrona.
-    setTimeout(() => process.exit(0), 10)
+    if (!ended || pending > 0 || exiting) return
+    if (process.stdout.writableLength > 0) {
+      if (!waitingDrain) {
+        waitingDrain = true
+        process.stdout.once("drain", () => {
+          waitingDrain = false
+          maybeExit()
+        })
+      }
+      return
+    }
+    exiting = true
+    process.exit(0)
   }
 
   function call(id: unknown, toolName: string, args: Json): void {
