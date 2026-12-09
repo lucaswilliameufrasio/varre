@@ -17,6 +17,7 @@ import {
   abLabel,
   ageLabel,
   branchLabel,
+  dirtyLabel,
   type RepoData,
   type RepoEntry,
   repoMatches,
@@ -126,8 +127,8 @@ export function createVarre(options: VarreOptions): AppOptions {
       },
       { text: sortMode === "stale" ? "parados primeiro" : "sujos primeiro", style: frame.theme.muted },
       {
-        text: `${counts.total} repos · ${counts.dirty} sujos · ${counts.stale} parados · ${counts.behind} atrás`,
-        style: counts.dirty > 0 ? frame.theme.destructive : frame.theme.muted,
+        text: `${counts.total} repos · ${counts.dirty} sujos · ${counts.stale} parados · ${counts.behind} atrás${counts.unknown > 0 ? ` · ${counts.unknown} sem status` : ""}`,
+        style: counts.dirty > 0 || counts.unknown > 0 ? frame.theme.destructive : frame.theme.muted,
       },
     ]
 
@@ -182,13 +183,12 @@ export function createVarre(options: VarreOptions): AppOptions {
     ]
 
     const rows: TableRow[] = list.map((repo) => {
-      const dirty = repo.staged + repo.modified + repo.untracked + repo.conflicts
       return {
         value: repo.path,
         cells: [
           clip(repo.worktree ? `${repo.name} (worktree)` : repo.name, Math.max(12, frame.rect.columns - 55)),
           clip(branchLabel(repo), BRANCH_WIDTH - 1),
-          dirty === 0 ? "—" : String(dirty),
+          dirtyLabel(repo),
           abLabel(repo),
           ageLabel(repo.lastCommitAt, now()),
         ],
@@ -239,7 +239,9 @@ export function createVarre(options: VarreOptions): AppOptions {
     field("sincronia", abLabel(repo))
     field(
       "mudanças",
-      `${repo.staged} staged · ${repo.modified} modified · ${repo.untracked} untracked · ${repo.conflicts} conflitos`,
+      repo.statusKnown
+        ? `${repo.staged} staged · ${repo.modified} modified · ${repo.untracked} untracked · ${repo.conflicts} conflitos`
+        : "desconhecido (git status falhou)",
     )
     field(
       "último",

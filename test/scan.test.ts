@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { findRepos, scan } from "../src/scan.ts"
+import { findRepos, parseRepo, readRepo, scan } from "../src/scan.ts"
 
 const NOW = new Date(2026, 11, 6, 12, 0, 0).getTime()
 
@@ -44,4 +44,48 @@ test("raiz inexistente não descarta os repos das demais raízes", async (t) => 
   assert.equal(data.repos.length, 1)
   assert.equal(data.repos[0]?.path, repo)
   assert.equal(data.errors?.length, 1)
+})
+
+test("parseRepo não afirma repositório limpo quando o git status falha", () => {
+  const output = [
+    "ROOT\t/repos/app",
+    "---VARRE-STATUS-FAIL---",
+    "---VARRE-LOG---",
+    "1700000000\tprimeiro commit",
+    "---VARRE-DIRS---",
+    ".git",
+    ".git",
+    "",
+  ].join("\n")
+  const repo = parseRepo("/repos/app", output)
+  assert.ok(repo !== null)
+  assert.equal(repo?.statusKnown, false)
+  assert.equal(repo?.modified, 0)
+})
+
+test("falha real do git status fica marcada como desconhecida", async (t) => {
+  const root = tempRoot()
+  const path = makeRepo(root, "travado")
+  const index = join(path, ".git", "index")
+  chmodSync(index, 0o000)
+  t.after(() => {
+    chmodSync(index, 0o644)
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const repo = await readRepo(path)
+  assert.ok(repo !== null)
+  assert.equal(repo?.statusKnown, false)
+})
+
+test("git status acessível continua marcando o estado como conhecido", async (t) => {
+  const root = tempRoot()
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const path = makeRepo(root, "limpo")
+  writeFileSync(join(path, "novo.txt"), "sujo\n")
+
+  const repo = await readRepo(path)
+  assert.ok(repo !== null)
+  assert.equal(repo?.statusKnown, true)
+  assert.equal(repo?.untracked, 1)
 })

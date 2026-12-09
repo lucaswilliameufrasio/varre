@@ -24,6 +24,7 @@ function repo(overrides: Partial<RepoEntry> = {}): RepoEntry {
     lastCommitAt: NOW - DAY,
     lastSubject: "feat: algo",
     worktree: false,
+    statusKnown: true,
     ...overrides,
   }
 }
@@ -94,4 +95,37 @@ test("ctrl+d alterna a ordenação", () => {
   app.press("ctrl+d")
   app.settle()
   assert.match(app.screen().join("\n"), /sujos primeiro/)
+})
+
+test("repo sem git status aparece como desconhecido, não como limpo", () => {
+  const planted = {
+    generatedAt: NOW,
+    roots: ["/home/u/projects"],
+    repos: [
+      repo({
+        path: "/home/u/projects/travado",
+        name: "travado",
+        statusKnown: false,
+        lastCommitAt: NOW - DAY,
+      }),
+    ],
+  }
+  const app = createTestApp({
+    ...createVarre({
+      initial: planted,
+      load: async () => planted,
+      now: () => NOW,
+      refreshMs: 60_000,
+      onQuit: () => {},
+    }),
+    columns: 110,
+    rows: 20,
+  })
+  app.settle()
+  const screen = app.screen().join("\n")
+  assert.match(screen, /travado.*\?/)
+  assert.match(screen, /1 sem status/)
+  app.press("enter")
+  app.settle()
+  assert.match(app.screen().join("\n"), /desconhecido \(git status falhou\)/)
 })

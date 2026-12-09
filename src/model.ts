@@ -14,6 +14,8 @@ export interface RepoEntry {
   lastCommitAt: number | null
   lastSubject: string
   worktree: boolean
+  /** `false` quando `git status` falhou: a sujeira do repo é desconhecida. */
+  statusKnown: boolean
 }
 
 export interface RepoData {
@@ -29,6 +31,13 @@ const DAY = 24 * 60 * 60 * 1000
 
 export function dirtyCount(repo: RepoEntry): number {
   return repo.staged + repo.modified + repo.untracked + repo.conflicts
+}
+
+/** "—" quando limpo, "?" quando o git status falhou e a sujeira é desconhecida. */
+export function dirtyLabel(repo: RepoEntry): string {
+  if (!repo.statusKnown) return "?"
+  const count = dirtyCount(repo)
+  return count === 0 ? "—" : String(count)
 }
 
 export function isStale(repo: RepoEntry, now: number): boolean {
@@ -90,16 +99,19 @@ export function summarize(repos: readonly RepoEntry[], now: number): {
   stale: number
   behind: number
   worktrees: number
+  unknown: number
 } {
   let dirty = 0
   let stale = 0
   let behind = 0
   let worktrees = 0
+  let unknown = 0
   for (const repo of repos) {
     if (dirtyCount(repo) > 0) dirty++
+    if (!repo.statusKnown) unknown++
     if (isStale(repo, now)) stale++
     if (repo.behind > 0) behind++
     if (repo.worktree) worktrees++
   }
-  return { total: repos.length, dirty, stale, behind, worktrees }
+  return { total: repos.length, dirty, stale, behind, worktrees, unknown }
 }

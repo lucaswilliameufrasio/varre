@@ -8,7 +8,12 @@ const SCRIPT = `
 cd -- "$1" 2>/dev/null || exit 3
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 4
 printf 'ROOT\\t%s\\n' "$root"
-git status --porcelain=v2 --branch --untracked-files=normal 2>/dev/null
+if status=$(git status --porcelain=v2 --branch --untracked-files=normal 2>/dev/null); then
+  printf '%s\\n' "$status"
+  printf '%s\\n' '---VARRE-STATUS-OK---'
+else
+  printf '%s\\n' '---VARRE-STATUS-FAIL---'
+fi
 printf '%s\\n' '---VARRE-LOG---'
 git log -1 --format='%ct%x09%s' 2>/dev/null
 printf '%s\\n' '---VARRE-DIRS---'
@@ -48,6 +53,7 @@ export function parseRepo(path: string, output: string): RepoEntry | null {
   if (!rootLine) return null
   const root = rootLine.slice("ROOT\t".length).trim()
   if (root === "") return null
+  const statusKnown = !lines.includes("---VARRE-STATUS-FAIL---")
 
   let branch: string | null = null
   let detached = false
@@ -119,6 +125,7 @@ export function parseRepo(path: string, output: string): RepoEntry | null {
     lastCommitAt,
     lastSubject,
     worktree: gitDir !== "" && commonDir !== "" && gitDir !== commonDir,
+    statusKnown,
   }
 }
 

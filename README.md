@@ -58,4 +58,6 @@ parados/sujos, `ctrl+r` revarre, `ctrl+c` sai.
 ## Limites
 
 - "parado" é commit mais antigo que 90 dias; não olha branches individuais.
+- Se `git status` falhar (índice corrompido, permissão), o repo aparece com
+  `?` e a sujeira é "desconhecida"; nunca é contado como limpo.
 - Não apaga nada: é só leitura. Para limpar, use o resultado como lista.
