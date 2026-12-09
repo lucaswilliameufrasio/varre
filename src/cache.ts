@@ -51,6 +51,15 @@ function isSnapshot(value: unknown): value is RepoData {
   return true
 }
 
+/** Compara as raízes como conjuntos: repetir uma raiz não muda o inventário. */
+export function sameRoots(left: readonly string[], right: readonly string[]): boolean {
+  const leftSet = new Set(left)
+  const rightSet = new Set(right)
+  if (leftSet.size !== rightSet.size) return false
+  for (const root of leftSet) if (!rightSet.has(root)) return false
+  return true
+}
+
 export function readCache(path: string): RepoData | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"))

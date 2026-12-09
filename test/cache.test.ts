@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { readCache, writeCache } from "../src/cache.ts"
+import { readCache, sameRoots, writeCache } from "../src/cache.ts"
 
 const CACHE_MODULE = new URL("../src/cache.ts", import.meta.url).href
 const NOW = new Date(2026, 11, 6, 12, 0, 0).getTime()
@@ -139,4 +139,12 @@ test("readCache descarta snapshot malformado em vez de quebrar os consumidores",
   const cached = readCache(path)
   assert.equal(cached?.repos.length, 1)
   assert.deepEqual(cached?.errors, ["find /x: ausente"])
+})
+
+test("sameRoots compara conjuntos, não multiplicidades", () => {
+  assert.equal(sameRoots(["/a", "/b"], ["/b", "/a"]), true)
+  assert.equal(sameRoots(["/a", "/a"], ["/a"]), true)
+  assert.equal(sameRoots(["/a", "/b"], ["/a", "/a"]), false)
+  assert.equal(sameRoots(["/a"], ["/a", "/b"]), false)
+  assert.equal(sameRoots([], []), true)
 })

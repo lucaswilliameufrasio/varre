@@ -1,5 +1,5 @@
 /** Tools de leitura do varre: higiene dos repositorios. */
-import { defaultCachePath, readCache, writeCache } from "./cache.ts"
+import { defaultCachePath, readCache, sameRoots, writeCache } from "./cache.ts"
 import type { McpTool } from "./mcp.ts"
 import {
   abLabel,
@@ -16,12 +16,6 @@ import {
 import { defaultRoots, scan } from "./scan.ts"
 
 const TTL = 300_000
-
-function sameRoots(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false
-  const set = new Set(left)
-  return right.every((root) => set.has(root))
-}
 
 async function fresh(): Promise<RepoData> {
   const path = defaultCachePath()
