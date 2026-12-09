@@ -64,6 +64,13 @@ test("abLabel e branchLabel", () => {
   assert.equal(branchLabel(repo({ detached: true })), "(detached)")
 })
 
+test("branch e sincronia desconhecidas quando o status falhou", () => {
+  const unknown = repo({ statusKnown: false, branch: null, ahead: 3, behind: 2 })
+  assert.equal(abLabel(unknown), "?")
+  assert.equal(branchLabel(unknown), "?")
+  assert.equal(branchLabel(repo({ statusKnown: false, detached: true })), "?")
+})
+
 test("ordena por parado e por sujo", () => {
   const old = repo({ path: "/a", lastCommitAt: NOW - 300 * DAY })
   const recent = repo({ path: "/b", lastCommitAt: NOW - DAY })

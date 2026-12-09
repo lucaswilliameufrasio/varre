@@ -254,7 +254,10 @@ export function createVarre(options: VarreOptions): AppOptions {
 
     field("caminho", repo.path)
     field("branch", `${branchLabel(repo)}${repo.worktree ? " · worktree" : ""}`)
-    field("sincronia", abLabel(repo))
+    field(
+      "sincronia",
+      repo.statusKnown ? abLabel(repo) : "desconhecida (git status falhou)",
+    )
     field(
       "mudanças",
       repo.statusKnown

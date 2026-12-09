@@ -60,6 +60,8 @@ export function ageLabel(at: number | null, now: number): string {
 }
 
 export function abLabel(repo: RepoEntry): string {
+  // ahead/behind também vêm do git status; sem status não há sincronia medida.
+  if (!repo.statusKnown) return "?"
   if (repo.ahead === 0 && repo.behind === 0) return "—"
   const parts: string[] = []
   if (repo.ahead > 0) parts.push(`↑${repo.ahead}`)
@@ -68,6 +70,7 @@ export function abLabel(repo: RepoEntry): string {
 }
 
 export function branchLabel(repo: RepoEntry): string {
+  if (!repo.statusKnown) return "?"
   if (repo.detached) return "(detached)"
   return repo.branch ?? "—"
 }

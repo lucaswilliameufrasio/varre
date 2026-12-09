@@ -170,4 +170,5 @@ test("repo sem git status aparece como desconhecido, não como limpo", () => {
   app.press("enter")
   app.settle()
   assert.match(app.screen().join("\n"), /desconhecido \(git status falhou\)/)
+  assert.match(app.screen().join("\n"), /sincronia\s+desconhecida \(git status falhou\)/)
 })

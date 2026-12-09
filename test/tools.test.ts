@@ -123,4 +123,7 @@ test("onlyDirty não esconde repositórios com status desconhecido", async (t) =
   assert.equal(repos[0]?.["path"], join(root, "travado"))
   assert.equal(repos[0]?.["statusKnown"], false)
   assert.equal(repos[0]?.["dirty"], null)
+  assert.equal(repos[0]?.["branch"], "?", "branch também depende do git status")
+  assert.equal(repos[0]?.["ahead"], null, "sincronia desconhecida não vira zero")
+  assert.equal(repos[0]?.["behind"], null)
 })
