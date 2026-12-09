@@ -93,8 +93,8 @@ export function createVarre(options: VarreOptions): AppOptions {
   }
 
   function refresh(frame: Frame): void {
+    if (loading) return
     loadedAt = 0
-    loading = false
     ensureLoad(frame)
   }
 
