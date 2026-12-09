@@ -77,7 +77,8 @@ export function varreTools(): McpTool[] {
 
         const filtered = data.repos
           .filter((repo) => repoMatches(repo, query))
-          .filter((repo) => !onlyDirty || dirtyCount(repo) > 0)
+          // Status desconhecido não é limpo: fica no filtro de sujeira.
+          .filter((repo) => !onlyDirty || !repo.statusKnown || dirtyCount(repo) > 0)
           .filter((repo) => !onlyStale || isStale(repo, now))
 
         const sorted = sortRepos(filtered, sort)

@@ -98,3 +98,29 @@ test("varredura MCP com erro não sobrescreve o último cache válido", async (t
   assert.equal(cached?.repos.length, 1, "o arquivo manteve o inventário válido")
   assert.equal(cached?.generatedAt, original)
 })
+
+test("onlyDirty não esconde repositórios com status desconhecido", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-tools-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const root = join(dir, "root")
+  const cachePath = join(dir, "snapshot.json")
+  withEnv(t)
+  process.env["VARRE_CACHE"] = cachePath
+  process.env["VARRE_ROOTS"] = root
+
+  writeCache(cachePath, {
+    generatedAt: Date.now(),
+    roots: [root],
+    repos: [
+      repo(join(root, "limpo")),
+      { ...repo(join(root, "travado")), statusKnown: false },
+    ],
+  })
+
+  const listed = (await listRepos().run({ onlyDirty: true })) as Record<string, unknown>
+  const repos = listed["repos"] as Array<Record<string, unknown>>
+  assert.equal(listed["count"], 1)
+  assert.equal(repos[0]?.["path"], join(root, "travado"))
+  assert.equal(repos[0]?.["statusKnown"], false)
+  assert.equal(repos[0]?.["dirty"], null)
+})
