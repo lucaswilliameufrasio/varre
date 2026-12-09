@@ -17,12 +17,19 @@ import { defaultRoots, scan } from "./scan.ts"
 
 const TTL = 300_000
 
+function sameRoots(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false
+  const set = new Set(left)
+  return right.every((root) => set.has(root))
+}
+
 async function fresh(): Promise<RepoData> {
   const path = defaultCachePath()
+  const roots = defaultRoots()
   const cached = readCache(path)
   const now = Date.now()
-  if (cached !== null && now - cached.generatedAt <= TTL) return cached
-  const data = await scan(defaultRoots(), now)
+  if (cached !== null && now - cached.generatedAt <= TTL && sameRoots(cached.roots, roots)) return cached
+  const data = await scan(roots, now)
   writeCache(path, data)
   return data
 }
