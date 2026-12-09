@@ -1,0 +1,113 @@
+import assert from "node:assert/strict"
+import { execFile } from "node:child_process"
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { test } from "node:test"
+
+import { readCache, writeCache } from "../src/cache.ts"
+
+const CACHE_MODULE = new URL("../src/cache.ts", import.meta.url).href
+const NOW = new Date(2026, 11, 6, 12, 0, 0).getTime()
+
+function repo(marker: string, index: number) {
+  return {
+    path: `/repos/${marker}/${index}`,
+    name: `${marker}-${index}`,
+    branch: "main",
+    detached: false,
+    ahead: 0,
+    behind: 0,
+    staged: 0,
+    modified: 0,
+    untracked: 0,
+    conflicts: 0,
+    lastCommitAt: NOW,
+    lastSubject: "x".repeat(500),
+    worktree: false,
+    statusKnown: true,
+  }
+}
+
+function child(marker: string, path: string, rounds: number): Promise<void> {
+  const script = `
+const { writeCache } = await import(${JSON.stringify(CACHE_MODULE)})
+const marker = ${JSON.stringify(marker)}
+const data = {
+  generatedAt: ${NOW},
+  roots: ["/roots/" + marker],
+  repos: Array.from({ length: 40 }, (_, index) => ({
+    path: "/repos/" + marker + "/" + index,
+    name: marker + "-" + index,
+    branch: "main",
+    detached: false,
+    ahead: 0,
+    behind: 0,
+    staged: 0,
+    modified: 0,
+    untracked: 0,
+    conflicts: 0,
+    lastCommitAt: ${NOW},
+    lastSubject: "x".repeat(500),
+    worktree: false,
+    statusKnown: true,
+  })),
+}
+for (let round = 0; round < ${rounds}; round++) writeCache(${JSON.stringify(path)}, data)
+`
+  return new Promise((resolve, reject) => {
+    execFile(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      { timeout: 30_000 },
+      (error, _stdout, stderr) => {
+        if (error) {
+          reject(new Error(`${marker}: ${stderr.trim() || error.message}`))
+          return
+        }
+        resolve()
+      },
+    )
+  })
+}
+
+test("escritas concorrentes não se atropelam no arquivo temporário", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-cache-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, "snapshot.json")
+
+  const markers = ["a", "b", "c", "d", "e", "f"]
+  await Promise.all(markers.map((marker) => child(marker, path, 40)))
+
+  const entries = readdirSync(dir).sort()
+  assert.deepEqual(entries, ["snapshot.json"])
+
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as {
+    roots: string[]
+    repos: Array<{ name: string }>
+  }
+  assert.equal(parsed.repos.length, 40)
+  const root = parsed.roots[0] ?? ""
+  const marker = root.slice("/roots/".length)
+  assert.ok(markers.includes(marker), `marcador inesperado: ${marker}`)
+  for (const entry of parsed.repos) {
+    assert.ok(entry.name.startsWith(`${marker}-`), `entrada misturada: ${entry.name}`)
+  }
+})
+
+test("writeCache grava de forma atômica e não deixa temporário", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-cache-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, "snapshot.json")
+
+  writeCache(path, {
+    generatedAt: NOW,
+    roots: ["/roots/a"],
+    repos: [repo("a", 0)],
+  })
+
+  assert.deepEqual(readdirSync(dir), ["snapshot.json"])
+  const cached = readCache(path)
+  assert.equal(cached?.repos.length, 1)
+  assert.equal(cached?.repos[0]?.name, "a-0")
+})

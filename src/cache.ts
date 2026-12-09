@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { randomBytes } from "node:crypto"
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import type { RepoData } from "./model.ts"
@@ -20,7 +21,18 @@ export function readCache(path: string): RepoData | null {
 
 export function writeCache(path: string, data: RepoData): void {
   mkdirSync(dirname(path), { recursive: true })
-  const temporary = `${path}.tmp`
-  writeFileSync(temporary, JSON.stringify(data))
-  renameSync(temporary, path)
+  // Arquivo temporário exclusivo por escrita: TUI, timer e MCP podem gravar ao
+  // mesmo tempo, e um nome fixo faria um rename apagar o arquivo do outro.
+  const temporary = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`
+  try {
+    writeFileSync(temporary, JSON.stringify(data))
+    renameSync(temporary, path)
+  } catch (error) {
+    try {
+      unlinkSync(temporary)
+    } catch {
+      // o temporário pode já ter sido renomeado ou nem ter sido criado
+    }
+    throw error
+  }
 }
