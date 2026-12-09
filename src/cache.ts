@@ -60,6 +60,49 @@ export function sameRoots(left: readonly string[], right: readonly string[]): bo
   return true
 }
 
+/**
+ * Uma varredura sem nenhum repo e com falhas de descoberta pode ser só uma
+ * indisponibilidade momentânea: gravar esse resultado apagaria o inventário
+ * anterior sem oferecer nada no lugar.
+ */
+export function isScanIncomplete(data: RepoData): boolean {
+  return data.repos.length === 0 && (data.errors?.length ?? 0) > 0
+}
+
+export interface ScanSave {
+  /** O snapshot que os consumidores devem apresentar. */
+  data: RepoData
+  /** `false` quando o resultado foi descartado para preservar o cache anterior. */
+  written: boolean
+  /** Cache mantido, quando havia um válido para as mesmas raízes. */
+  preserved: RepoData | null
+}
+
+/**
+ * Política única de gravação: TUI, timer, MCP e `varre snapshot` passam por
+ * aqui, então uma varredura incompleta nunca sobrescreve o último inventário.
+ * O snapshot preservado carrega as falhas novas para que a idade e o erro
+ * apareçam juntos.
+ */
+export function saveScan(path: string, data: RepoData, previous: RepoData | null): ScanSave {
+  if (!isScanIncomplete(data)) {
+    writeCache(path, data)
+    return { data, written: true, preserved: null }
+  }
+  if (previous === null || !sameRoots(previous.roots, data.roots)) {
+    return { data, written: false, preserved: null }
+  }
+  const errors = [...(previous.errors ?? [])]
+  for (const error of data.errors ?? []) if (!errors.includes(error)) errors.push(error)
+  const preserved: RepoData = {
+    generatedAt: previous.generatedAt,
+    roots: previous.roots,
+    repos: previous.repos,
+    errors,
+  }
+  return { data: preserved, written: false, preserved }
+}
+
 export function readCache(path: string): RepoData | null {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"))

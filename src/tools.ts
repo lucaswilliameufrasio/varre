@@ -1,5 +1,5 @@
 /** Tools de leitura do varre: higiene dos repositorios. */
-import { defaultCachePath, readCache, sameRoots, writeCache } from "./cache.ts"
+import { defaultCachePath, readCache, sameRoots, saveScan } from "./cache.ts"
 import type { McpTool } from "./mcp.ts"
 import {
   abLabel,
@@ -24,8 +24,7 @@ async function fresh(): Promise<RepoData> {
   const now = Date.now()
   if (cached !== null && now - cached.generatedAt <= TTL && sameRoots(cached.roots, roots)) return cached
   const data = await scan(roots, now)
-  writeCache(path, data)
-  return data
+  return saveScan(path, data, cached).data
 }
 
 function repoView(repo: RepoEntry, now: number): Record<string, unknown> {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { writeCache } from "../src/cache.ts"
+import { readCache, writeCache } from "../src/cache.ts"
 import type { RepoEntry } from "../src/model.ts"
 import { varreTools } from "../src/tools.ts"
 
@@ -71,4 +71,30 @@ test("cache fresco só é reutilizado para o mesmo conjunto de raízes", async (
   const other = (await listRepos().run({})) as Record<string, unknown>
   assert.deepEqual(other["roots"], [rootB])
   assert.equal(other["count"], 0)
+})
+
+test("varredura MCP com erro não sobrescreve o último cache válido", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-tools-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const root = join(dir, "sumiu")
+  const cachePath = join(dir, "snapshot.json")
+  withEnv(t)
+  process.env["VARRE_CACHE"] = cachePath
+  process.env["VARRE_ROOTS"] = root
+  const original = Date.now() - 3_600_000
+
+  writeCache(cachePath, {
+    generatedAt: original,
+    roots: [root],
+    repos: [repo(join(root, "antigo"))],
+  })
+
+  const listed = (await listRepos().run({})) as Record<string, unknown>
+  assert.equal(listed["count"], 1, "o inventário anterior continua visível")
+  assert.equal(new Date(String(listed["generatedAt"])).getTime(), original, "a idade preservada aparece")
+  assert.equal((listed["errors"] as string[]).length, 1)
+
+  const cached = readCache(cachePath)
+  assert.equal(cached?.repos.length, 1, "o arquivo manteve o inventário válido")
+  assert.equal(cached?.generatedAt, original)
 })

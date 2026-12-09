@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-import { readCache, sameRoots, writeCache } from "../src/cache.ts"
+import { readCache, sameRoots, saveScan, writeCache } from "../src/cache.ts"
 
 const CACHE_MODULE = new URL("../src/cache.ts", import.meta.url).href
 const NOW = new Date(2026, 11, 6, 12, 0, 0).getTime()
@@ -139,6 +139,53 @@ test("readCache descarta snapshot malformado em vez de quebrar os consumidores",
   const cached = readCache(path)
   assert.equal(cached?.repos.length, 1)
   assert.deepEqual(cached?.errors, ["find /x: ausente"])
+})
+
+test("varredura vazia com erro preserva o último inventário", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-cache-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, "snapshot.json")
+
+  const previous = { generatedAt: NOW - 60_000, roots: ["/roots/a"], repos: [repo("a", 0)] }
+  writeCache(path, previous)
+
+  const saved = saveScan(path, { generatedAt: NOW, roots: ["/roots/a"], repos: [], errors: ["find /roots/a: ausente"] }, previous)
+
+  assert.equal(saved.written, false)
+  assert.equal(saved.data.repos.length, 1)
+  assert.equal(saved.data.generatedAt, previous.generatedAt, "idade preservada junto com o inventário")
+  assert.deepEqual(saved.data.errors, ["find /roots/a: ausente"])
+
+  const cached = readCache(path)
+  assert.equal(cached?.repos.length, 1, "o arquivo não foi sobrescrito")
+  assert.equal(cached?.generatedAt, previous.generatedAt)
+})
+
+test("varredura vazia sem cache anterior não cria inventário enganoso", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-cache-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, "snapshot.json")
+
+  const saved = saveScan(path, { generatedAt: NOW, roots: ["/roots/a"], repos: [], errors: ["find /roots/a: ausente"] }, null)
+
+  assert.equal(saved.written, false)
+  assert.equal(saved.preserved, null)
+  assert.equal(readCache(path), null)
+})
+
+test("cache de outras raízes não é reaproveitado como preservação", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "varre-cache-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, "snapshot.json")
+
+  const previous = { generatedAt: NOW, roots: ["/roots/b"], repos: [repo("b", 0)] }
+  writeCache(path, previous)
+
+  const saved = saveScan(path, { generatedAt: NOW, roots: ["/roots/a"], repos: [], errors: ["find /roots/a: ausente"] }, previous)
+
+  assert.equal(saved.written, false)
+  assert.equal(saved.preserved, null)
+  assert.deepEqual(readCache(path)?.roots, ["/roots/b"])
 })
 
 test("sameRoots compara conjuntos, não multiplicidades", () => {
